@@ -88,7 +88,9 @@ export async function buildServer(config: Config, log: Logger): Promise<Server> 
   // Auth guard for the operational API (health/docs stay open).
   const authHook = makeAuthHook(config.apiKey);
   app.addHook('onRequest', async (request, reply) => {
-    if (request.url.startsWith('/v1/')) await authHook(request, reply);
+    // Match the route the router resolved, not the raw URL: the router
+    // percent-decodes the path, so the raw form can differ from `/v1/`.
+    if (request.routeOptions.url?.startsWith('/v1/')) await authHook(request, reply);
   });
 
   // Health / readiness — no auth, no heavy work.
