@@ -112,8 +112,24 @@ Chrome DevTools Protocol using the `connectUrl` returned at creation:
 ```js
 import { chromium } from 'playwright';
 const browser = await chromium.connectOverCDP('ws://localhost:8080/v1/connect/<sessionId>');
-const page = browser.contexts()[0].pages()[0];
+const page = await browser.contexts()[0].newPage();
 ```
+
+If `BROWSERHAND_API_KEY` is set, pass it as
+`connectOverCDP(url, { headers: { Authorization: 'Bearer <key>' } })`.
+
+**An instance is a single trust domain.** CDP access is unfiltered and browser-wide: the session id
+only controls when the connection ends. A caller who can use CDP can reach **all sessions of the
+instance** (their pages, cookies and storage) and, through CDP methods, **files readable and writable
+by the user the service runs as**. Give CDP access only to callers you would trust with the whole
+instance, and run separate instances for separate tenants.
+
+- `contexts()[0]` holds the pages of every session, so `pages()[0]` may belong to another session.
+- Pages you open with `newPage()` stay open after you disconnect and after the session is deleted.
+  Close them yourself.
+- The connection closes when the session is deleted, swept as idle or the service stops. Only
+  commands sent by the client count as activity, so a client that is only waiting for events can be
+  swept after `SESSION_TIMEOUT_MS`.
 
 ## Configuration
 

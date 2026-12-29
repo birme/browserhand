@@ -35,6 +35,7 @@ export class Session {
   readonly createdAt = new Date();
   private lastActivityMs = Date.now();
   private closed = false;
+  private readonly closeListeners = new Set<() => void>();
 
   private readonly consoleLog = new RingBuffer<ConsoleLogEntry>(LOG_BUFFER_CAPACITY);
   private readonly networkLog = new RingBuffer<NetworkLogEntry>(LOG_BUFFER_CAPACITY);
@@ -90,7 +91,8 @@ export class Session {
     });
   }
 
-  private touch(): void {
+  /** Mark the session as in use, postponing the idle sweep. */
+  touch(): void {
     this.lastActivityMs = Date.now();
   }
 
@@ -100,6 +102,12 @@ export class Session {
 
   get isClosed(): boolean {
     return this.closed;
+  }
+
+  /** Run `listener` as soon as the session starts closing. Returns an unsubscribe function. */
+  onClose(listener: () => void): () => void {
+    this.closeListeners.add(listener);
+    return () => this.closeListeners.delete(listener);
   }
 
   private assertOpen(): void {
@@ -239,6 +247,8 @@ export class Session {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    for (const listener of this.closeListeners) listener();
+    this.closeListeners.clear();
     this.consoleLog.clear();
     this.networkLog.clear();
     this.downloads.clear();
