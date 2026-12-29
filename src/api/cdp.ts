@@ -27,14 +27,16 @@ export async function registerCdpProxy(app: FastifyInstance, pool: SessionPool, 
     }
 
     const upstream = new WebSocket(endpoint);
-    const pending: Array<Buffer | string> = [];
+    const pending: Array<{ data: Buffer; isBinary: boolean }> = [];
 
+    // `ws` hands text frames over as Buffers too, so the frame type has to be
+    // passed on explicitly: Chromium's DevTools endpoint only speaks text.
     upstream.on('open', () => {
-      for (const msg of pending) upstream.send(msg);
+      for (const { data, isBinary } of pending) upstream.send(data, { binary: isBinary });
       pending.length = 0;
     });
-    upstream.on('message', (data) => {
-      if (socket.readyState === socket.OPEN) socket.send(data as Buffer);
+    upstream.on('message', (data, isBinary) => {
+      if (socket.readyState === socket.OPEN) socket.send(data as Buffer, { binary: isBinary });
     });
     upstream.on('close', () => socket.close());
     upstream.on('error', (err) => {
@@ -42,9 +44,9 @@ export async function registerCdpProxy(app: FastifyInstance, pool: SessionPool, 
       socket.close(1011, 'cdp_error');
     });
 
-    socket.on('message', (data: Buffer) => {
-      if (upstream.readyState === WebSocket.OPEN) upstream.send(data);
-      else pending.push(data);
+    socket.on('message', (data: Buffer, isBinary: boolean) => {
+      if (upstream.readyState === WebSocket.OPEN) upstream.send(data, { binary: isBinary });
+      else pending.push({ data, isBinary });
     });
     socket.on('close', () => upstream.close());
     socket.on('error', () => upstream.close());
